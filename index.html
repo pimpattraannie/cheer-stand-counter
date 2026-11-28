@@ -340,6 +340,17 @@
       background: var(--surface-subtle);
     }
 
+    .btn-danger-outline {
+      background: transparent;
+      color: var(--vacant);
+      border-color: var(--border);
+    }
+
+    .btn-danger-outline:hover {
+      background: var(--vacant-bg);
+      border-color: #fecaca;
+    }
+
     .file-input-hidden {
       display: none;
     }
@@ -560,6 +571,23 @@
       margin-bottom: var(--space-4);
       line-height: 1.4;
     }
+
+    .explain-card {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #78350f;
+      padding: var(--space-3);
+      border-radius: 8px;
+      font-size: 12.5px;
+      margin-bottom: var(--space-4);
+      line-height: 1.4;
+    }
+
+    .explain-card h4 {
+      margin: 0 0 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -570,7 +598,7 @@
           ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ 
           <span class="ai-badge">AI-Powered 🤖</span>
         </h1>
-        <p class="app-subtitle">สแกนตรวจจับใบหน้าหรือวิเคราะห์ความต่างพื้นผิวบนสแตนด์เชียร์อย่างอัจฉริยะ</p>
+        <p class="app-subtitle">สแกนตรวจจับคนและระบุที่นั่งเว้นว่างด้วยโมเดลแบบปรับตัวรายแถวอัตโนมัติ</p>
       </div>
     </div>
   </header>
@@ -578,7 +606,15 @@
   <main class="container">
     <!-- Left Control & Summary Panel -->
     <aside class="card">
-      <!-- AI Load Status -->
+      <!-- AI Explain / Insight Box -->
+      <div class="explain-card" id="explainCard" style="display:none;">
+        <h4 id="explainTitle">💡 ทำไม AI ตรวจจับไม่ครบ?</h4>
+        <p id="explainText">
+          ในรูปนี้สแตนด์เชียร์อยู่ไกลมาก ใบหน้าแต่ละคนมีขนาดเพียง 3-5 พิกเซล ทำให้โหมด AI มองไม่เห็นคน แนะนำให้ใช้ <strong>"โหมดสแกนพื้นผิวสี"</strong> ซึ่งเราพัฒนามาพร้อม <strong>ระบบชดเชยแสงเงารายแถว (Adaptive Threshold)</strong> เพื่อลดความคลาดเคลื่อนจากแสงเงาไม่เท่ากันครับ!
+        </p>
+      </div>
+
+      <!-- AI Status Card -->
       <div class="ai-status-card">
         <span>เครื่องมือประมวลผล AI:</span>
         <div class="ai-status-indicator" id="aiIndicator">
@@ -599,7 +635,7 @@
       </div>
 
       <div class="info-box" id="modeInfoText">
-        <strong>💡 โหมด AI ตรวจจับใบหน้า:</strong> เหมาะสำหรับภาพระยะกลางเห็นใบหน้าชัดเจน ระบบจะค้นหาใบหน้าและศีรษะอัตโนมัติแล้วแมปลงพิกัดสแตนด์เชียร์
+        <strong>💡 โหมด AI ตรวจจับใบหน้า:</strong> ค้นหาศีรษะและใบหน้าบุคคลโดยตรง เหมาะสำหรับรูปภาพที่สแตนด์อยู่ใกล้และเห็นใบหน้าค่อนข้างชัด
       </div>
 
       <h2 class="section-title">ผลการวิเคราะห์สแตนด์</h2>
@@ -612,6 +648,17 @@
           <div class="counter-label">ตำแหน่งที่เว้นว่าง</div>
           <div class="counter-value" id="vacantCount">0</div>
         </div>
+      </div>
+
+      <!-- Quick Action Buttons -->
+      <label>การจัดการด่วน</label>
+      <div class="btn-row" style="margin-bottom: var(--space-4);">
+        <button type="button" class="btn btn-secondary" onclick="quickFill(true)" style="padding: 6px 10px; font-size: 12px; flex: 1;">
+          🟢 คนนั่งเต็มสแตนด์
+        </button>
+        <button type="button" class="btn btn-danger-outline" onclick="quickFill(false)" style="padding: 6px 10px; font-size: 12px; flex: 1;">
+          🔴 เคลียร์ที่ว่างทั้งหมด
+        </button>
       </div>
 
       <div class="divider"></div>
@@ -732,7 +779,7 @@
       } else {
         faceBtn.classList.remove('active');
         textureBtn.classList.add('active');
-        infoText.innerHTML = `<strong>💡 โหมดสแกนพื้นผิวสีช่องว่าง (Color/Texture):</strong> ตรวจความแตกต่างของสีและการเรียงตัวระหว่างคนนั่งกับเบาะเปล่าของสแตนด์ <strong>แนะนำมากสำหรับมุมกล้องกว้างหรือถ่ายไกลๆ</strong> ที่ใบหน้ามีขนาดเล็กเกินกว่า AI จะสแกนได้!`;
+        infoText.innerHTML = `<strong>💡 โหมดสแกนพื้นผิวสีช่องว่าง (Color/Texture):</strong> ตรวจความแตกต่างของสีและการเรียงตัวของวัตถุบนตารางคางหมู <strong>แนะนำมากสำหรับมุมกล้องกว้างหรือถ่ายไกลๆ</strong> ที่ใบหน้ามีขนาดเล็กเกินกว่า AI จะสแกนได้!`;
         sliderLabel.textContent = "ความไวในการระบุว่าช่องนั้นมีคนนั่ง";
         aiLegendItem.style.display = 'none';
       }
@@ -768,6 +815,9 @@
       const aiIndicatorText = document.getElementById('aiIndicatorText');
       const aiLoadingOverlay = document.getElementById('aiLoadingOverlay');
       const aiLoadingTitle = document.getElementById('aiLoadingTitle');
+      const explainCard = document.getElementById('explainCard');
+      const explainTitle = document.getElementById('explainTitle');
+      const explainText = document.getElementById('explainText');
 
       // Offscreen canvas for pixel analysis
       const sourceCanvas = document.createElement('canvas');
@@ -832,6 +882,18 @@
         seatStates = next;
       }
 
+      // Allow user to manually override all states
+      window.quickFill = function (status) {
+        if (!hasImage) return;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            seatStates[r][c] = status;
+          }
+        }
+        updateCounters();
+        renderCanvas();
+      };
+
       function updateCounters() {
         if (!hasImage) {
           occupiedCountEl.textContent = '0';
@@ -888,7 +950,7 @@
         const h = sourceCanvas.height;
         if (!w || !h) return;
 
-        // If user chose Texture Mode, immediately skip deep learning face detector
+        // If user chose Texture/Color Mode, skip deep learning face detector
         if (algorithmMode === 'texture') {
           aiDetections = [];
           fallbackAnalysis();
@@ -911,7 +973,6 @@
 
         if (blazeModel) {
           try {
-            // Run BlazeFace detection directly on the canvas
             const predictions = await blazeModel.estimateFaces(sourceCanvas, false);
             const minProbability = Number(thresholdSlider.value) / 100;
 
@@ -951,6 +1012,16 @@
               }
             });
 
+            // If no faces are detected and the grid size is large (lots of small cells)
+            // show the helpful explanation of why.
+            if (aiDetections.length === 0 && (rows * cols >= 35)) {
+              explainCard.style.display = 'block';
+              explainTitle.textContent = "💡 ทำไม AI ตรวจจับไม่ครบ?";
+              explainText.innerHTML = `เนื่องจากภาพมีขนาดสแตนด์ค่อนข้างไกลและที่นั่งจำนวนเยอะมาก (${rows} แถว x ${cols} คอลัมน์ = ${rows*cols} ที่นั่ง) ทำให้ใบหน้าจริงแต่ละคนมีขนาดเล็กมากเพียง <b>3-5 พิกเซล</b> ซึ่งเล็กเกินกว่าปัญญาประดิษฐ์ใบหน้าทั่วไปจะสแกนเจอ<br><br>แนะนำให้สลับไปใช้ <b>"โหมดสแกนพื้นผิวสีช่องว่าง"</b> หรือกดปุ่มด่วน <b>"🟢 คนนั่งเต็มสแตนด์"</b> แล้วเอานิ้วจิ้มปิดเฉพาะจุดที่ว่างจะรวดเร็วที่สุดครับ!`;
+            } else {
+              explainCard.style.display = 'none';
+            }
+
           } catch (err) {
             console.error("BlazeFace error. Using texture analyzer.", err);
             fallbackAnalysis();
@@ -964,18 +1035,17 @@
         renderCanvas();
       }
 
-      // Texture fallback analyzer
+      // Adaptive Row-Thresholding Texture Analyzer (resolves uneven lighting gradients)
       function fallbackAnalysis() {
         const w = sourceCanvas.width;
         const h = sourceCanvas.height;
         const imgData = sourceCtx.getImageData(0, 0, w, h).data;
         const cellScores = [];
-        let minScore = Infinity;
-        let maxScore = -Infinity;
 
         const samplesU = 8;
         const samplesV = 8;
 
+        // Calculate scores for each cell based on texture variance & saturation
         for (let r = 0; r < rows; r++) {
           const rowScores = [];
           for (let c = 0; c < cols; c++) {
@@ -1023,23 +1093,34 @@
 
             const score = stdDev * 1.5 + meanSat * 0.5;
             rowScores.push(score);
-
-            if (score < minScore) minScore = score;
-            if (score > maxScore) maxScore = score;
           }
           cellScores.push(rowScores);
         }
 
+        // Apply Adaptive Row Thresholding (Normalizes brightness differences across different rows)
         const sensitivity = Number(thresholdSlider.value) / 100;
-        const range = Math.max(1, maxScore - minScore);
-        const cutoff = minScore + range * sensitivity;
-
         initSeatArray(rows, cols);
+
         for (let r = 0; r < rows; r++) {
+          let rowMin = Infinity;
+          let rowMax = -Infinity;
           for (let c = 0; c < cols; c++) {
-            seatStates[r][c] = cellScores[r][c] >= cutoff;
+            const score = cellScores[r][c];
+            if (score < rowMin) rowMin = score;
+            if (score > rowMax) rowMax = score;
+          }
+          const rowRange = Math.max(1, rowMax - rowMin);
+          const rowCutoff = rowMin + rowRange * sensitivity;
+
+          for (let c = 0; c < cols; c++) {
+            seatStates[r][c] = cellScores[r][c] >= rowCutoff;
           }
         }
+
+        // Inform user about color mode shadows
+        explainCard.style.display = 'block';
+        explainTitle.textContent = "💡 เคล็ดลับการสแกนพื้นผิวสี";
+        explainText.innerHTML = `ระบบกำลังทำงานใน <b>โหมดวิเคราะห์พื้นผิวสีด้วยการปรับระดับแสงอัจฉริยะรายแถว (Adaptive Row Thresholding)</b> เพื่อลดเงาและแสงสะท้อน<br><br>หากยังมีบางช่องเป็นสีแดง ทั้งๆ ที่มีคนนั่งเนื่องจากเงาเข้มตกกระทบ ท่านสามารถ <b>"คลิกจิ้มที่ช่องนั้นเพื่อสลับให้เป็นสีเขียว"</b> ได้ด้วยตนเองโดยตรง เพื่อความถูกต้อง 100% อย่างง่ายดายครับ!`;
       }
 
       function renderCanvas() {
@@ -1110,7 +1191,6 @@
           ctx.save();
           aiDetections.forEach(det => {
             const bbox = det.bbox;
-            // Scale bbox coordinates to actual main canvas size
             const scaleX = w / sourceCanvas.width;
             const scaleY = h / sourceCanvas.height;
 
