@@ -3,7 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์</title>
+  <title>ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ (AI-Powered)</title>
+  
+  <!-- Load TensorFlow.js and COCO-SSD from CDN for in-browser AI Person Detection -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+
   <style>
     :root {
       --bg: #f4f6f9;
@@ -63,6 +68,19 @@
       font-size: 22px;
       font-weight: 700;
       letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .ai-badge {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
     }
 
     .app-subtitle {
@@ -99,6 +117,49 @@
       margin: 0 0 var(--space-4);
       font-size: 16px;
       font-weight: 600;
+    }
+
+    /* AI Status Panel */
+    .ai-status-card {
+      background: #fafafa;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-3);
+      margin-bottom: var(--space-4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+
+    .ai-status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      display: inline-block;
+    }
+
+    .status-dot.loading {
+      background: #f59e0b;
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-dot.ready {
+      background: #22c55e;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.4; }
+      50% { opacity: 1; }
+      100% { opacity: 0.4; }
     }
 
     /* Counters */
@@ -254,6 +315,7 @@
       font-size: 12px;
       color: var(--muted);
       margin-top: 6px;
+      line-height: 1.4;
     }
 
     .divider {
@@ -298,6 +360,11 @@
 
     .dot.vacant {
       background: var(--vacant);
+    }
+
+    .dot.ai-detected {
+      background: transparent;
+      border: 2px solid #3b82f6;
     }
 
     .stage-wrapper {
@@ -388,6 +455,54 @@
       cursor: pointer;
     }
 
+    /* Fullscreen/Center Loading Spinner Overlay */
+    .ai-loading-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(15, 23, 42, 0.85);
+      color: #fff;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-4);
+      z-index: 10;
+      padding: var(--space-6);
+      text-align: center;
+    }
+
+    .ai-loading-overlay.active {
+      display: flex;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid rgba(255, 255, 255, 0.1);
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .ai-loading-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .ai-loading-desc {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.7);
+      margin: 4px 0 0;
+    }
+
     .error-msg {
       display: none;
       margin-top: var(--space-2);
@@ -407,8 +522,11 @@
   <header>
     <div class="header-inner">
       <div>
-        <h1 class="app-title">ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์</h1>
-        <p class="app-subtitle">ถ่ายภาพหรือเลือกรูปสแตนด์เชียร์เพื่อวิเคราะห์จำนวนคนนั่งและตำแหน่งที่เว้นว่าง</p>
+        <h1 class="app-title">
+          ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ 
+          <span class="ai-badge">AI-Powered 🤖</span>
+        </h1>
+        <p class="app-subtitle">ผสานปัญญาประดิษฐ์ในการสแกนตรวจจับบุคคลในภาพร่วมกับตารางที่นั่งเปอร์สเปกทีฟ</p>
       </div>
     </div>
   </header>
@@ -416,7 +534,16 @@
   <main class="container">
     <!-- Left Control & Summary Panel -->
     <aside class="card">
-      <h2 class="section-title">ผลการนับบนสแตนด์เชียร์</h2>
+      <!-- AI Load Status -->
+      <div class="ai-status-card">
+        <span>เครื่องมือประมวลผล AI:</span>
+        <div class="ai-status-indicator" id="aiIndicator">
+          <span class="status-dot loading" id="aiIndicatorDot"></span>
+          <span id="aiIndicatorText">กำลังโหลด Model (~15s)...</span>
+        </div>
+      </div>
+
+      <h2 class="section-title">ผลการวิเคราะห์สแตนด์</h2>
       <div class="counters-grid">
         <div class="counter-box occupied">
           <div class="counter-label">จำนวนคนบนสแตนด์</div>
@@ -451,27 +578,27 @@
         <div class="field-row">
           <div>
             <label for="rowsInput">จำนวนแถว (Rows)</label>
-            <input type="number" id="rowsInput" min="1" max="30" value="5">
+            <input type="number" id="rowsInput" min="1" max="30" value="6">
           </div>
           <div>
             <label for="colsInput">ที่นั่งต่อแถว (Cols)</label>
-            <input type="number" id="colsInput" min="1" max="60" value="24">
+            <input type="number" id="colsInput" min="1" max="60" value="7">
           </div>
         </div>
       </div>
 
       <div class="control-group">
-        <label for="thresholdSlider">ความไวในการตรวจจับที่นั่งว่างอัตโนมัติ</label>
-        <input type="range" id="thresholdSlider" min="10" max="90" value="45">
+        <label for="thresholdSlider">ระดับความมั่นใจของ AI ตรวจจับคน</label>
+        <input type="range" id="thresholdSlider" min="15" max="85" value="35">
         <div class="helper-text">
-          ลากมุมกรอบสีน้ำเงินบนภาพเพื่อครอบพื้นที่สแตนด์ และคลิกที่ช่องที่นั่งเพื่อสลับสถานะ คนนั่ง / ที่ว่าง ได้โดยตรง
+          💡 <strong>เทคโนโลยี Hybrid AI:</strong> ระบบใช้โมเดลโครงข่ายประสาทเทียมตรวจหาคนนั่ง แล้วนำพิกัดจุดศูนย์กลางมาแมปลงช่องตารางคางหมูอัตโนมัติ! ท่านสามารถปรับตำแหน่งมุมสีน้ำเงินให้ขอบตารางเป๊ะขึ้น หรือแตะสลับสถานะ (คน/ว่าง) เพื่อตรวจสอบและแก้ไขด้วยตัวเองได้เสมอ!
         </div>
       </div>
 
       <div class="control-group">
         <div class="btn-row">
           <button type="button" class="btn btn-secondary" id="autoAnalyzeBtn" disabled>
-            วิเคราะห์จากภาพอีกครั้ง
+            ให้ AI วิเคราะห์ภาพซ้ำ
           </button>
         </div>
       </div>
@@ -484,10 +611,18 @@
         <div class="legend">
           <span class="legend-item"><span class="dot occupied"></span> มีคนนั่ง</span>
           <span class="legend-item"><span class="dot vacant"></span> ตำแหน่งที่เว้นว่าง</span>
+          <span class="legend-item"><span class="dot ai-detected"></span> กรอบที่ AI ตรวจเจอ</span>
         </div>
       </div>
 
       <div class="stage-wrapper" id="stageWrapper">
+        <!-- Spinner Overlay -->
+        <div class="ai-loading-overlay" id="aiLoadingOverlay">
+          <div class="spinner"></div>
+          <p class="ai-loading-title" id="aiLoadingTitle">AI กำลังวิเคราะห์ตรวจคนบนภาพ...</p>
+          <p class="ai-loading-desc">ขั้นตอนนี้ทำงานทั้งหมดในเครื่องคุณ เพื่อความปลอดภัยและเป็นส่วนตัว 100%</p>
+        </div>
+
         <!-- Empty State -->
         <div class="empty-state" id="emptyState">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
@@ -495,14 +630,14 @@
             <circle cx="12" cy="13" r="4"></circle>
           </svg>
           <p class="empty-title">ยังไม่มีภาพสแตนด์เชียร์</p>
-          <p class="empty-desc">กดปุ่ม "เปิดกล้องถ่ายภาพ" หรือ "ถ่ายภาพ / เลือกรูปจากอุปกรณ์" ทางด้านซ้ายเพื่อเริ่มต้นนับจำนวนคนและที่นั่งว่าง</p>
+          <p class="empty-desc">กดปุ่ม "เปิดกล้องถ่ายภาพ" หรือ "ถ่ายภาพ / เลือกรูปจากอุปกรณ์" ทางด้านซ้ายเพื่อสแกนด้วย AI ได้ทันที</p>
         </div>
 
         <!-- Live Camera View -->
         <div class="camera-container" id="cameraContainer">
           <video id="cameraVideo" autoplay playsinline muted></video>
           <div class="camera-bar">
-            <button type="button" class="btn btn-primary" id="captureBtn">กดถ่ายภาพและนับจำนวน</button>
+            <button type="button" class="btn btn-primary" id="captureBtn">กดถ่ายภาพและวิเคราะห์</button>
             <button type="button" class="btn btn-secondary" id="closeCameraBtn">ยกเลิก</button>
           </div>
         </div>
@@ -540,28 +675,63 @@
       const mainCanvas = document.getElementById('mainCanvas');
       const ctx = mainCanvas.getContext('2d');
 
+      const aiIndicator = document.getElementById('aiIndicator');
+      const aiIndicatorDot = document.getElementById('aiIndicatorDot');
+      const aiIndicatorText = document.getElementById('aiIndicatorText');
+      const aiLoadingOverlay = document.getElementById('aiLoadingOverlay');
+      const aiLoadingTitle = document.getElementById('aiLoadingTitle');
+
       // Offscreen canvas for pixel analysis
       const sourceCanvas = document.createElement('canvas');
       const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
 
       let mediaStream = null;
       let hasImage = false;
-      let rows = 5;
-      let cols = 24;
+      let rows = 6;
+      let cols = 7;
+      
       // seatStates[r][c]: true = occupied (มีคน), false = vacant (ว่าง)
       let seatStates = [];
+      // To store bounding boxes returned by AI
+      let aiDetections = [];
 
-      // Normalized bounding box of the stand region on the image (0..1)
-      let standBox = {
-        x1: 0.06,
-        y1: 0.15,
-        x2: 0.94,
-        y2: 0.85
+      // TensorFlow model instance
+      let cocoModel = null;
+      let isModelLoading = false;
+
+      // 4 corners of the stand in normalized coordinates (0..1)
+      let corners = {
+        tl: { x: 0.35, y: 0.22 },
+        tr: { x: 0.65, y: 0.22 },
+        bl: { x: 0.25, y: 0.82 },
+        br: { x: 0.75, y: 0.82 }
       };
 
       let draggingCorner = null; // 'tl', 'tr', 'bl', 'br'
       let pointerDownPos = null;
       let didDrag = false;
+
+      // 1. Load AI Model in background
+      async function loadModel() {
+        if (cocoModel || isModelLoading) return;
+        isModelLoading = true;
+        try {
+          aiIndicatorText.textContent = "กำลังดาวน์โหลด AI Model...";
+          // COCO-SSD loaded locally via browser IndexedDB cache if supported
+          cocoModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+          aiIndicatorText.textContent = "AI ตรวจจับพร้อมทำงาน ✨";
+          aiIndicatorDot.className = "status-dot ready";
+          if (hasImage) {
+            autoAnalyzeBtn.disabled = false;
+          }
+        } catch (err) {
+          console.error(err);
+          aiIndicatorText.textContent = "ไม่สามารถโหลดโมเดล AI ได้ (จะสลับเป็นโหมดสีพื้นผิวสัมผัส)";
+          aiIndicatorDot.className = "status-dot vacant";
+        } finally {
+          isModelLoading = false;
+        }
+      }
 
       function initSeatArray(rCount, cCount) {
         const next = [];
@@ -596,56 +766,148 @@
         vacantCountEl.textContent = vacant.toLocaleString('th-TH');
       }
 
-      // Analyze each seat cell in sourceCanvas based on color variance / edge contrast & saturation
-      // Empty bleachers typically have uniform brightness/low local variance compared to seated people
-      function analyzeStandFromImage() {
+      // Bilinear interpolation helper
+      function getBilinearPoint(u, v, width, height) {
+        const pTL = { x: corners.tl.x * width, y: corners.tl.y * height };
+        const pTR = { x: corners.tr.x * width, y: corners.tr.y * height };
+        const pBL = { x: corners.bl.x * width, y: corners.bl.y * height };
+        const pBR = { x: corners.br.x * width, y: corners.br.y * height };
+
+        const x = (1 - u) * (1 - v) * pTL.x + u * (1 - v) * pTR.x + (1 - u) * v * pBL.x + u * v * pBR.x;
+        const y = (1 - u) * (1 - v) * pTL.y + u * (1 - v) * pTR.y + (1 - u) * v * pBL.y + u * v * pBR.y;
+        return { x, y };
+      }
+
+      // Point-in-polygon checker for the bilinear grids
+      function isPointInQuad(p, p0, p1, p2, p3) {
+        function sign(p, a, b) {
+          return (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+        }
+        const s0 = sign(p, p0, p1);
+        const s1 = sign(p, p1, p2);
+        const s2 = sign(p, p2, p3);
+        const s3 = sign(p, p3, p0);
+
+        const has_neg = (s0 < 0) || (s1 < 0) || (s2 < 0) || (s3 < 0);
+        const has_pos = (s0 > 0) || (s1 > 0) || (s2 > 0) || (s3 > 0);
+
+        return !(has_neg && has_pos);
+      }
+
+      // High-precision hybrid AI person detection and perspective mapping
+      async function runAiDetection() {
         if (!hasImage) return;
         const w = sourceCanvas.width;
         const h = sourceCanvas.height;
         if (!w || !h) return;
 
-        const imgData = sourceCtx.getImageData(0, 0, w, h).data;
-        const bx = Math.round(standBox.x1 * w);
-        const by = Math.round(standBox.y1 * h);
-        const bw = Math.max(1, Math.round((standBox.x2 - standBox.x1) * w));
-        const bh = Math.max(1, Math.round((standBox.y2 - standBox.y1) * h));
+        aiLoadingTitle.textContent = "AI กำลังแสกนบุคคลในรูปสแตนด์เชียร์...";
+        aiLoadingOverlay.classList.add('active');
 
+        // Check if TensorFlow is loaded and the model is ready
+        if (!cocoModel) {
+          try {
+            await loadModel();
+          } catch (e) {
+            console.error("AI Model error. Falling back to classic algorithm.", e);
+          }
+        }
+
+        // Run detection if model loaded, else fallback to standard pixel analysis
+        if (cocoModel) {
+          try {
+            // Run object detection model directly inside browser canvas
+            const predictions = await cocoModel.detect(sourceCanvas);
+            const minScore = Number(thresholdSlider.value) / 100;
+
+            // Keep only detected 'person' results with confidence higher than threshold
+            aiDetections = predictions.filter(pred => 
+              pred.class === 'person' && pred.score >= minScore
+            );
+            
+            // Map detected people to bilinear grid coordinates
+            initSeatArray(rows, cols);
+
+            aiDetections.forEach(det => {
+              const bbox = det.bbox; // [x, y, width, height]
+              // Use the bottom-center of the person bounding box (typically where the seat contact point is)
+              const centerX = bbox[0] + bbox[2] / 2;
+              const centerY = bbox[1] + bbox[3] * 0.85; // Focus more on where they sit
+              const pt = { x: centerX, y: centerY };
+
+              // Find which cell in the 4-corner grid this person sits in
+              for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                  const p0 = getBilinearPoint(c / cols, r / rows, w, h);
+                  const p1 = getBilinearPoint((c + 1) / cols, r / rows, w, h);
+                  const p2 = getBilinearPoint((c + 1) / cols, (r + 1) / rows, w, h);
+                  const p3 = getBilinearPoint(c / cols, (r + 1) / rows, w, h);
+
+                  if (isPointInQuad(pt, p0, p1, p2, p3)) {
+                    seatStates[r][c] = true;
+                    break;
+                  }
+                }
+              }
+            });
+
+          } catch (err) {
+            console.error("AI execution failed. Fallback triggered.", err);
+            fallbackAnalysis();
+          }
+        } else {
+          fallbackAnalysis();
+        }
+
+        aiLoadingOverlay.classList.remove('active');
+        updateCounters();
+        renderCanvas();
+      }
+
+      // Color texture fallback in case of no model loaded or TF.js failure
+      function fallbackAnalysis() {
+        const w = sourceCanvas.width;
+        const h = sourceCanvas.height;
+        const imgData = sourceCtx.getImageData(0, 0, w, h).data;
         const cellScores = [];
         let minScore = Infinity;
         let maxScore = -Infinity;
 
+        const samplesU = 8;
+        const samplesV = 8;
+
         for (let r = 0; r < rows; r++) {
           const rowScores = [];
           for (let c = 0; c < cols; c++) {
-            const x0 = Math.floor(bx + (c / cols) * bw);
-            const x1 = Math.floor(bx + ((c + 1) / cols) * bw);
-            const y0 = Math.floor(by + (r / rows) * bh);
-            const y1 = Math.floor(by + ((r + 1) / rows) * bh);
-
             let sumLum = 0;
             let sumLumSq = 0;
             let sumSat = 0;
             let count = 0;
 
-            const stepX = Math.max(1, Math.floor((x1 - x0) / 8));
-            const stepY = Math.max(1, Math.floor((y1 - y0) / 8));
+            for (let su = 1; su < samplesU; su++) {
+              const u = (c + su / samplesU) / cols;
+              for (let sv = 1; sv < samplesV; sv++) {
+                const v = (r + sv / samplesV) / rows;
+                const pt = getBilinearPoint(u, v, w, h);
+                const px = Math.round(pt.x);
+                const py = Math.round(pt.y);
 
-            for (let py = y0; py < y1; py += stepY) {
-              for (let px = x0; px < x1; px += stepX) {
-                const idx = (py * w + px) * 4;
-                const red = imgData[idx];
-                const green = imgData[idx + 1];
-                const blue = imgData[idx + 2];
+                if (px >= 0 && px < w && py >= 0 && py < h) {
+                  const idx = (py * w + px) * 4;
+                  const red = imgData[idx];
+                  const green = imgData[idx + 1];
+                  const blue = imgData[idx + 2];
 
-                const lum = 0.299 * red + 0.587 * green + 0.114 * blue;
-                const maxC = Math.max(red, green, blue);
-                const minC = Math.min(red, green, blue);
-                const sat = maxC === 0 ? 0 : ((maxC - minC) / maxC) * 100;
+                  const lum = 0.299 * red + 0.587 * green + 0.114 * blue;
+                  const maxC = Math.max(red, green, blue);
+                  const minC = Math.min(red, green, blue);
+                  const sat = maxC === 0 ? 0 : ((maxC - minC) / maxC) * 100;
 
-                sumLum += lum;
-                sumLumSq += lum * lum;
-                sumSat += sat;
-                count++;
+                  sumLum += lum;
+                  sumLumSq += lum * lum;
+                  sumSat += sat;
+                  count++;
+                }
               }
             }
 
@@ -659,16 +921,16 @@
             const stdDev = Math.sqrt(variance);
             const meanSat = sumSat / count;
 
-            // Combined activity score: texture variation + color saturation
-            const score = stdDev * 1.4 + meanSat * 0.6;
+            const score = stdDev * 1.5 + meanSat * 0.5;
             rowScores.push(score);
+
             if (score < minScore) minScore = score;
             if (score > maxScore) maxScore = score;
           }
           cellScores.push(rowScores);
         }
 
-        const sensitivity = Number(thresholdSlider.value) / 100; // 0.10 .. 0.90
+        const sensitivity = Number(thresholdSlider.value) / 100;
         const range = Math.max(1, maxScore - minScore);
         const cutoff = minScore + range * sensitivity;
 
@@ -678,9 +940,6 @@
             seatStates[r][c] = cellScores[r][c] >= cutoff;
           }
         }
-
-        updateCounters();
-        renderCanvas();
       }
 
       function renderCanvas() {
@@ -691,63 +950,107 @@
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(sourceCanvas, 0, 0, w, h);
 
-        // Dim outside the stand box slightly
-        const bx = standBox.x1 * w;
-        const by = standBox.y1 * h;
-        const bw = (standBox.x2 - standBox.x1) * w;
-        const bh = (standBox.y2 - standBox.y1) * h;
+        // Bilinear corner points in current canvas pixels
+        const pTL = { x: corners.tl.x * w, y: corners.tl.y * h };
+        const pTR = { x: corners.tr.x * w, y: corners.tr.y * h };
+        const pBR = { x: corners.br.x * w, y: corners.br.y * h };
+        const pBL = { x: corners.bl.x * w, y: corners.bl.y * h };
 
+        // 1. Draw outer dark background dim
         ctx.save();
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-        ctx.fillRect(0, 0, w, by);
-        ctx.fillRect(0, by + bh, w, h - (by + bh));
-        ctx.fillRect(0, by, bx, bh);
-        ctx.fillRect(bx + bw, by, w - (bx + bw), bh);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(w, 0);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+
+        ctx.moveTo(pTL.x, pTL.y);
+        ctx.lineTo(pBL.x, pBL.y);
+        ctx.lineTo(pBR.x, pBR.y);
+        ctx.lineTo(pTR.x, pTR.y);
+        ctx.closePath();
+
+        ctx.fill('evenodd');
         ctx.restore();
 
-        const cellW = bw / cols;
-        const cellH = bh / rows;
-
-        // Draw each seat cell
+        // 2. Draw seats grid with status colours
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
-            const cx = bx + c * cellW;
-            const cy = by + r * cellH;
+            const c00 = getBilinearPoint(c / cols, r / rows, w, h);
+            const c10 = getBilinearPoint((c + 1) / cols, r / rows, w, h);
+            const c11 = getBilinearPoint((c + 1) / cols, (r + 1) / rows, w, h);
+            const c01 = getBilinearPoint(c / cols, (r + 1) / rows, w, h);
+
             const isOccupied = seatStates[r] && seatStates[r][c];
 
+            ctx.beginPath();
+            ctx.moveTo(c00.x, c00.y);
+            ctx.lineTo(c10.x, c10.y);
+            ctx.lineTo(c11.x, c11.y);
+            ctx.lineTo(c01.x, c01.y);
+            ctx.closePath();
+
             ctx.fillStyle = isOccupied
-              ? 'rgba(22, 163, 74, 0.34)'
-              : 'rgba(220, 38, 38, 0.42)';
-            ctx.fillRect(cx + 1, cy + 1, Math.max(1, cellW - 2), Math.max(1, cellH - 2));
+              ? 'rgba(34, 197, 94, 0.28)'   // Occupied (Green)
+              : 'rgba(239, 68, 68, 0.38)';  // Vacant (Red)
+            ctx.fill();
 
             ctx.strokeStyle = isOccupied
-              ? 'rgba(22, 163, 74, 0.85)'
-              : 'rgba(220, 38, 38, 0.9)';
-            ctx.lineWidth = Math.max(1, Math.min(2, w / 500));
-            ctx.strokeRect(cx + 0.5, cy + 0.5, cellW - 1, cellH - 1);
+              ? 'rgba(34, 197, 94, 0.7)'
+              : 'rgba(239, 68, 68, 0.8)';
+            ctx.lineWidth = Math.max(1, Math.min(2, w / 600));
+            ctx.stroke();
           }
         }
 
-        // Draw outer bounding frame
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = Math.max(2, w / 350);
-        ctx.strokeRect(bx, by, bw, bh);
+        // 3. Draw AI actual detection boxes
+        ctx.save();
+        aiDetections.forEach(det => {
+          const bbox = det.bbox;
+          // Scale bbox coordinates to actual main canvas size
+          const scaleX = w / sourceCanvas.width;
+          const scaleY = h / sourceCanvas.height;
 
-        // Draw 4 draggable corner handles
-        const handleRadius = Math.max(7, Math.min(14, w / 75));
-        const corners = [
-          { x: bx, y: by },
-          { x: bx + bw, y: by },
-          { x: bx, y: by + bh },
-          { x: bx + bw, y: by + bh }
-        ];
+          const dx = bbox[0] * scaleX;
+          const dy = bbox[1] * scaleY;
+          const dw = bbox[2] * scaleX;
+          const dh = bbox[3] * scaleY;
 
-        corners.forEach(function (pt) {
+          ctx.strokeStyle = 'rgba(59, 130, 246, 0.7)'; // Transparent blue box
+          ctx.lineWidth = Math.max(1.5, w / 500);
+          ctx.strokeRect(dx, dy, dw, dh);
+
+          // Draw small center point dot
+          ctx.beginPath();
+          ctx.arc(dx + dw/2, dy + dh * 0.85, Math.max(3, w/250), 0, Math.PI*2);
+          ctx.fillStyle = '#3b82f6';
+          ctx.fill();
+        });
+        ctx.restore();
+
+        // 4. Draw outer boundary frame
+        ctx.beginPath();
+        ctx.moveTo(pTL.x, pTL.y);
+        ctx.lineTo(pTR.x, pTR.y);
+        ctx.lineTo(pBR.x, pBR.y);
+        ctx.lineTo(pBL.x, pBL.y);
+        ctx.closePath();
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = Math.max(2.5, w / 350);
+        ctx.stroke();
+
+        // 5. Draw Draggable Interactive Handles
+        const handleRadius = Math.max(8, Math.min(16, w / 70));
+        const pts = [pTL, pTR, pBL, pBR];
+
+        pts.forEach(function (pt) {
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, handleRadius, 0, Math.PI * 2);
-          ctx.fillStyle = '#1d4ed8';
+          ctx.fillStyle = '#2563eb';
           ctx.fill();
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.5;
           ctx.strokeStyle = '#ffffff';
           ctx.stroke();
         });
@@ -777,7 +1080,15 @@
         stageWrapper.classList.add('has-media');
         autoAnalyzeBtn.disabled = false;
 
-        analyzeStandFromImage();
+        // Dynamic default corner position based on image size (covers central 60% of stand)
+        corners = {
+          tl: { x: 0.38, y: 0.22 },
+          tr: { x: 0.62, y: 0.22 },
+          bl: { x: 0.28, y: 0.85 },
+          br: { x: 0.72, y: 0.85 }
+        };
+
+        runAiDetection();
       }
 
       function stopCamera() {
@@ -846,7 +1157,14 @@
         stageWrapper.classList.add('has-media');
         autoAnalyzeBtn.disabled = false;
 
-        analyzeStandFromImage();
+        corners = {
+          tl: { x: 0.38, y: 0.22 },
+          tr: { x: 0.62, y: 0.22 },
+          bl: { x: 0.28, y: 0.85 },
+          br: { x: 0.72, y: 0.85 }
+        };
+
+        runAiDetection();
       });
 
       photoInput.addEventListener('change', function (e) {
@@ -872,7 +1190,7 @@
         rows = r;
         cols = c;
         if (hasImage) {
-          analyzeStandFromImage();
+          runAiDetection();
         }
       }
 
@@ -880,12 +1198,12 @@
       colsInput.addEventListener('change', handleGridSizeChange);
       thresholdSlider.addEventListener('input', function () {
         if (hasImage) {
-          analyzeStandFromImage();
+          runAiDetection();
         }
       });
       autoAnalyzeBtn.addEventListener('click', function () {
         if (hasImage) {
-          analyzeStandFromImage();
+          runAiDetection();
         }
       });
 
@@ -904,16 +1222,19 @@
         const w = mainCanvas.width;
         const h = mainCanvas.height;
         const hitRadius = Math.max(18, w / 40);
-        const corners = {
-          tl: { x: standBox.x1 * w, y: standBox.y1 * h },
-          tr: { x: standBox.x2 * w, y: standBox.y1 * h },
-          bl: { x: standBox.x1 * w, y: standBox.y2 * h },
-          br: { x: standBox.x2 * w, y: standBox.y2 * h }
+        
+        const testPoints = {
+          tl: corners.tl,
+          tr: corners.tr,
+          bl: corners.bl,
+          br: corners.br
         };
 
         for (const key of ['tl', 'tr', 'bl', 'br']) {
-          const dx = pt.x - corners[key].x;
-          const dy = pt.y - corners[key].y;
+          const cx = testPoints[key].x * w;
+          const cy = testPoints[key].y * h;
+          const dx = pt.x - cx;
+          const dy = pt.y - cy;
           if (Math.hypot(dx, dy) <= hitRadius) {
             return key;
           }
@@ -938,23 +1259,11 @@
         if (pointerDownPos && Math.hypot(pt.x - pointerDownPos.x, pt.y - pointerDownPos.y) > 4) {
           didDrag = true;
         }
-        const nx = Math.min(0.98, Math.max(0.02, pt.x / mainCanvas.width));
-        const ny = Math.min(0.98, Math.max(0.02, pt.y / mainCanvas.height));
+        const nx = Math.min(0.99, Math.max(0.01, pt.x / mainCanvas.width));
+        const ny = Math.min(0.99, Math.max(0.01, pt.y / mainCanvas.height));
 
-        const minGap = 0.08;
-        if (draggingCorner === 'tl') {
-          standBox.x1 = Math.min(nx, standBox.x2 - minGap);
-          standBox.y1 = Math.min(ny, standBox.y2 - minGap);
-        } else if (draggingCorner === 'tr') {
-          standBox.x2 = Math.max(nx, standBox.x1 + minGap);
-          standBox.y1 = Math.min(ny, standBox.y2 - minGap);
-        } else if (draggingCorner === 'bl') {
-          standBox.x1 = Math.min(nx, standBox.x2 - minGap);
-          standBox.y2 = Math.max(ny, standBox.y1 + minGap);
-        } else if (draggingCorner === 'br') {
-          standBox.x2 = Math.max(nx, standBox.x1 + minGap);
-          standBox.y2 = Math.max(ny, standBox.y1 + minGap);
-        }
+        corners[draggingCorner].x = nx;
+        corners[draggingCorner].y = ny;
 
         renderCanvas();
       });
@@ -965,7 +1274,7 @@
           mainCanvas.releasePointerCapture(evt.pointerId);
           draggingCorner = null;
           if (didDrag) {
-            analyzeStandFromImage();
+            runAiDetection();
           }
           return;
         }
@@ -974,20 +1283,35 @@
         const pt = getCanvasPoint(evt);
         const w = mainCanvas.width;
         const h = mainCanvas.height;
-        const bx = standBox.x1 * w;
-        const by = standBox.y1 * h;
-        const bw = (standBox.x2 - standBox.x1) * w;
-        const bh = (standBox.y2 - standBox.y1) * h;
 
-        if (pt.x >= bx && pt.x <= bx + bw && pt.y >= by && pt.y <= by + bh) {
-          const colIdx = Math.min(cols - 1, Math.max(0, Math.floor(((pt.x - bx) / bw) * cols)));
-          const rowIdx = Math.min(rows - 1, Math.max(0, Math.floor(((pt.y - by) / bh) * rows)));
-          seatStates[rowIdx][colIdx] = !seatStates[rowIdx][colIdx];
+        let clickedRow = -1;
+        let clickedCol = -1;
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const p0 = getBilinearPoint(c / cols, r / rows, w, h);
+            const p1 = getBilinearPoint((c + 1) / cols, r / rows, w, h);
+            const p2 = getBilinearPoint((c + 1) / cols, (r + 1) / rows, w, h);
+            const p3 = getBilinearPoint(c / cols, (r + 1) / rows, w, h);
+
+            if (isPointInQuad(pt, p0, p1, p2, p3)) {
+              clickedRow = r;
+              clickedCol = c;
+              break;
+            }
+          }
+          if (clickedRow !== -1) break;
+        }
+
+        if (clickedRow !== -1 && clickedCol !== -1) {
+          seatStates[clickedRow][clickedCol] = !seatStates[clickedRow][clickedCol];
           updateCounters();
           renderCanvas();
         }
       });
 
+      // Load TF.js model in background instantly
+      loadModel();
       initSeatArray(rows, cols);
     })();
   </script>
