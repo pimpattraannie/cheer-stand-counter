@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ (AI-Powered)</title>
   
-  <!-- Load TensorFlow.js and BlazeFace from CDN for ultra-fast, high-precision in-browser Face Detection -->
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <!-- Load stable TensorFlow.js 3.x and BlazeFace for guaranteed in-browser compatibility -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.min.js"></script>
 
   <style>
@@ -100,7 +100,7 @@
 
     @media (min-width: 960px) {
       .container {
-        grid-template-columns: 340px 1fr;
+        grid-template-columns: 350px 1fr;
         align-items: start;
       }
     }
@@ -160,6 +160,39 @@
       0% { opacity: 0.4; }
       50% { opacity: 1; }
       100% { opacity: 0.4; }
+    }
+
+    /* Algorithm Selector Tab */
+    .alg-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-1);
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 8px;
+      margin-bottom: var(--space-4);
+    }
+
+    .alg-tab {
+      border: none;
+      background: transparent;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--muted);
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .alg-tab.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow);
     }
 
     /* Counters */
@@ -516,6 +549,17 @@
     .error-msg.visible {
       display: block;
     }
+
+    .info-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      padding: var(--space-3);
+      border-radius: 8px;
+      font-size: 12px;
+      margin-bottom: var(--space-4);
+      line-height: 1.4;
+    }
   </style>
 </head>
 <body>
@@ -526,7 +570,7 @@
           ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ 
           <span class="ai-badge">AI-Powered 🤖</span>
         </h1>
-        <p class="app-subtitle">ตรวจจับใบหน้าบุคคลอย่างแม่นยำบนสแตนด์เชียร์ แม้จะนั่งซ้อนหรือเบียดกันแน่น</p>
+        <p class="app-subtitle">สแกนตรวจจับใบหน้าหรือวิเคราะห์ความต่างพื้นผิวบนสแตนด์เชียร์อย่างอัจฉริยะ</p>
       </div>
     </div>
   </header>
@@ -539,8 +583,23 @@
         <span>เครื่องมือประมวลผล AI:</span>
         <div class="ai-status-indicator" id="aiIndicator">
           <span class="status-dot loading" id="aiIndicatorDot"></span>
-          <span id="aiIndicatorText">กำลังโหลด Model...</span>
+          <span id="aiIndicatorText">กำลังโหลด Face-AI...</span>
         </div>
+      </div>
+
+      <!-- Algorithm Mode Selector -->
+      <label>เลือกโหมดการวิเคราะห์ภาพ</label>
+      <div class="alg-tabs">
+        <button type="button" class="alg-tab active" id="modeFaceBtn" onclick="setAlgorithmMode('face')">
+          👤 AI ตรวจจับใบหน้า
+        </button>
+        <button type="button" class="alg-tab" id="modeTextureBtn" onclick="setAlgorithmMode('texture')">
+          🎨 สแกนพื้นผิวสีช่องว่าง
+        </button>
+      </div>
+
+      <div class="info-box" id="modeInfoText">
+        <strong>💡 โหมด AI ตรวจจับใบหน้า:</strong> เหมาะสำหรับภาพระยะกลางเห็นใบหน้าชัดเจน ระบบจะค้นหาใบหน้าและศีรษะอัตโนมัติแล้วแมปลงพิกัดสแตนด์เชียร์
       </div>
 
       <h2 class="section-title">ผลการวิเคราะห์สแตนด์</h2>
@@ -588,17 +647,17 @@
       </div>
 
       <div class="control-group">
-        <label for="thresholdSlider">ระดับความแม่นยำในการตรวจจับใบหน้า</label>
-        <input type="range" id="thresholdSlider" min="10" max="90" value="25">
-        <div class="helper-text">
-          💡 <strong>เทคโนโลยี Face-Detection AI:</strong> พัฒนาขึ้นใหม่เพื่อตรวจจับ **"ศีรษะและใบหน้า"** แทนการตรวจจับทั้งตัว ช่วยแก้ปัญหากรณีคนนั่งซ้อนทับกันหรือเบียดกันหนาแน่นได้อย่างสมบูรณ์แบบ!
+        <label for="thresholdSlider" id="sliderLabel">ระดับความไวในการตรวจจับใบหน้า</label>
+        <input type="range" id="thresholdSlider" min="5" max="95" value="25">
+        <div class="helper-text" id="sliderHelperText">
+          💡 ลากมุมกลมสีน้ำเงินทั้ง 4 มุมบนภาพให้ทับขอบสแตนด์เชียร์พอดี และสามารถจิ้ม/คลิกที่ช่องสีเขียวหรือแดงเพื่อสลับสถานะคนนั่งแก้ไขให้ถูกต้อง 100% ได้เองทันที!
         </div>
       </div>
 
       <div class="control-group">
         <div class="btn-row">
           <button type="button" class="btn btn-secondary" id="autoAnalyzeBtn" disabled>
-            ให้ AI วิเคราะห์ภาพซ้ำ
+            วิเคราะห์ภาพซ้ำอีกครั้ง
           </button>
         </div>
       </div>
@@ -611,7 +670,7 @@
         <div class="legend">
           <span class="legend-item"><span class="dot occupied"></span> มีคนนั่ง</span>
           <span class="legend-item"><span class="dot vacant"></span> ตำแหน่งที่เว้นว่าง</span>
-          <span class="legend-item"><span class="dot ai-detected"></span> ใบหน้าที่ AI ตรวจเจอ</span>
+          <span class="legend-item" id="aiLegendItem"><span class="dot ai-detected"></span> ใบหน้าที่ AI ตรวจเจอ</span>
         </div>
       </div>
 
@@ -619,7 +678,7 @@
         <!-- Spinner Overlay -->
         <div class="ai-loading-overlay" id="aiLoadingOverlay">
           <div class="spinner"></div>
-          <p class="ai-loading-title" id="aiLoadingTitle">AI กำลังแสกนตรวจใบหน้าคนบนสแตนด์...</p>
+          <p class="ai-loading-title" id="aiLoadingTitle">AI กำลังวิเคราะห์ตรวจคนบนภาพ...</p>
           <p class="ai-loading-desc">ขั้นตอนนี้ทำงานทั้งหมดในเครื่องคุณ เพื่อความปลอดภัยและเป็นส่วนตัว 100%</p>
         </div>
 
@@ -653,6 +712,35 @@
   </main>
 
   <script>
+    // Make variables globally accessible within closure scope
+    let algorithmMode = 'face'; // 'face' or 'texture'
+
+    function setAlgorithmMode(mode) {
+      algorithmMode = mode;
+      const faceBtn = document.getElementById('modeFaceBtn');
+      const textureBtn = document.getElementById('modeTextureBtn');
+      const infoText = document.getElementById('modeInfoText');
+      const sliderLabel = document.getElementById('sliderLabel');
+      const aiLegendItem = document.getElementById('aiLegendItem');
+
+      if (mode === 'face') {
+        faceBtn.classList.add('active');
+        textureBtn.classList.remove('active');
+        infoText.innerHTML = `<strong>💡 โหมด AI ตรวจจับใบหน้า (BlazeFace):</strong> ค้นหาศีรษะและใบหน้าบุคคลบนสแตนด์เชียร์โดยตรง เหมาะสำหรับรูปภาพที่สแตนด์อยู่ใกล้และเห็นใบหน้าค่อนข้างชัด`;
+        sliderLabel.textContent = "ระดับความแม่นยำในการตรวจจับใบหน้า";
+        aiLegendItem.style.display = 'inline-flex';
+      } else {
+        faceBtn.classList.remove('active');
+        textureBtn.classList.add('active');
+        infoText.innerHTML = `<strong>💡 โหมดสแกนพื้นผิวสีช่องว่าง (Color/Texture):</strong> ตรวจความแตกต่างของสีและการเรียงตัวระหว่างคนนั่งกับเบาะเปล่าของสแตนด์ <strong>แนะนำมากสำหรับมุมกล้องกว้างหรือถ่ายไกลๆ</strong> ที่ใบหน้ามีขนาดเล็กเกินกว่า AI จะสแกนได้!`;
+        sliderLabel.textContent = "ความไวในการระบุว่าช่องนั้นมีคนนั่ง";
+        aiLegendItem.style.display = 'none';
+      }
+      
+      // Trigger analyze if has image
+      window.triggerReAnalyze && window.triggerReAnalyze();
+    }
+
     (function () {
       const startCameraBtn = document.getElementById('startCameraBtn');
       const photoInput = document.getElementById('photoInput');
@@ -799,6 +887,15 @@
         const w = sourceCanvas.width;
         const h = sourceCanvas.height;
         if (!w || !h) return;
+
+        // If user chose Texture Mode, immediately skip deep learning face detector
+        if (algorithmMode === 'texture') {
+          aiDetections = [];
+          fallbackAnalysis();
+          updateCounters();
+          renderCanvas();
+          return;
+        }
 
         aiLoadingTitle.textContent = "AI กำลังแสกนใบหน้าบนภาพสแตนด์เชียร์...";
         aiLoadingOverlay.classList.add('active');
@@ -1008,30 +1105,32 @@
           }
         }
 
-        // 3. Draw AI actual face detection boxes
-        ctx.save();
-        aiDetections.forEach(det => {
-          const bbox = det.bbox;
-          // Scale bbox coordinates to actual main canvas size
-          const scaleX = w / sourceCanvas.width;
-          const scaleY = h / sourceCanvas.height;
+        // 3. Draw AI actual face detection boxes (only in face mode)
+        if (algorithmMode === 'face') {
+          ctx.save();
+          aiDetections.forEach(det => {
+            const bbox = det.bbox;
+            // Scale bbox coordinates to actual main canvas size
+            const scaleX = w / sourceCanvas.width;
+            const scaleY = h / sourceCanvas.height;
 
-          const dx = bbox[0] * scaleX;
-          const dy = bbox[1] * scaleY;
-          const dw = bbox[2] * scaleX;
-          const dh = bbox[3] * scaleY;
+            const dx = bbox[0] * scaleX;
+            const dy = bbox[1] * scaleY;
+            const dw = bbox[2] * scaleX;
+            const dh = bbox[3] * scaleY;
 
-          ctx.strokeStyle = 'rgba(59, 130, 246, 0.8)'; // Sky blue box
-          ctx.lineWidth = Math.max(1.5, w / 550);
-          ctx.strokeRect(dx, dy, dw, dh);
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.8)'; // Sky blue box
+            ctx.lineWidth = Math.max(1.5, w / 550);
+            ctx.strokeRect(dx, dy, dw, dh);
 
-          // Draw small center point dot
-          ctx.beginPath();
-          ctx.arc(dx + dw/2, dy + dh/2, Math.max(2, w/350), 0, Math.PI*2);
-          ctx.fillStyle = '#3b82f6';
-          ctx.fill();
-        });
-        ctx.restore();
+            // Draw small center point dot
+            ctx.beginPath();
+            ctx.arc(dx + dw/2, dy + dh/2, Math.max(2, w/350), 0, Math.PI*2);
+            ctx.fillStyle = '#3b82f6';
+            ctx.fill();
+          });
+          ctx.restore();
+        }
 
         // 4. Draw outer boundary frame
         ctx.beginPath();
@@ -1209,6 +1308,13 @@
           runAiDetection();
         }
       });
+
+      // Expose re-analyze trigger globally
+      window.triggerReAnalyze = function () {
+        if (hasImage) {
+          runAiDetection();
+        }
+      };
 
       // Canvas pointer interaction: drag corner handles or click a seat to toggle Occupied/Vacant
       function getCanvasPoint(evt) {
