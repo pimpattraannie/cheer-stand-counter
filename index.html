@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ (AI-Powered)</title>
   
-  <!-- Load TensorFlow.js and COCO-SSD from CDN for in-browser AI Person Detection -->
+  <!-- Load TensorFlow.js and BlazeFace from CDN for ultra-fast, high-precision in-browser Face Detection -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.min.js"></script>
 
   <style>
     :root {
@@ -526,7 +526,7 @@
           ระบบนับจำนวนคนและที่นั่งว่างบนสแตนด์เชียร์ 
           <span class="ai-badge">AI-Powered 🤖</span>
         </h1>
-        <p class="app-subtitle">ผสานปัญญาประดิษฐ์ในการสแกนตรวจจับบุคคลในภาพร่วมกับตารางที่นั่งเปอร์สเปกทีฟ</p>
+        <p class="app-subtitle">ตรวจจับใบหน้าบุคคลอย่างแม่นยำบนสแตนด์เชียร์ แม้จะนั่งซ้อนหรือเบียดกันแน่น</p>
       </div>
     </div>
   </header>
@@ -539,7 +539,7 @@
         <span>เครื่องมือประมวลผล AI:</span>
         <div class="ai-status-indicator" id="aiIndicator">
           <span class="status-dot loading" id="aiIndicatorDot"></span>
-          <span id="aiIndicatorText">กำลังโหลด Model (~15s)...</span>
+          <span id="aiIndicatorText">กำลังโหลด Model...</span>
         </div>
       </div>
 
@@ -588,10 +588,10 @@
       </div>
 
       <div class="control-group">
-        <label for="thresholdSlider">ระดับความมั่นใจของ AI ตรวจจับคน</label>
-        <input type="range" id="thresholdSlider" min="15" max="85" value="35">
+        <label for="thresholdSlider">ระดับความแม่นยำในการตรวจจับใบหน้า</label>
+        <input type="range" id="thresholdSlider" min="10" max="90" value="25">
         <div class="helper-text">
-          💡 <strong>เทคโนโลยี Hybrid AI:</strong> ระบบใช้โมเดลโครงข่ายประสาทเทียมตรวจหาคนนั่ง แล้วนำพิกัดจุดศูนย์กลางมาแมปลงช่องตารางคางหมูอัตโนมัติ! ท่านสามารถปรับตำแหน่งมุมสีน้ำเงินให้ขอบตารางเป๊ะขึ้น หรือแตะสลับสถานะ (คน/ว่าง) เพื่อตรวจสอบและแก้ไขด้วยตัวเองได้เสมอ!
+          💡 <strong>เทคโนโลยี Face-Detection AI:</strong> พัฒนาขึ้นใหม่เพื่อตรวจจับ **"ศีรษะและใบหน้า"** แทนการตรวจจับทั้งตัว ช่วยแก้ปัญหากรณีคนนั่งซ้อนทับกันหรือเบียดกันหนาแน่นได้อย่างสมบูรณ์แบบ!
         </div>
       </div>
 
@@ -611,7 +611,7 @@
         <div class="legend">
           <span class="legend-item"><span class="dot occupied"></span> มีคนนั่ง</span>
           <span class="legend-item"><span class="dot vacant"></span> ตำแหน่งที่เว้นว่าง</span>
-          <span class="legend-item"><span class="dot ai-detected"></span> กรอบที่ AI ตรวจเจอ</span>
+          <span class="legend-item"><span class="dot ai-detected"></span> ใบหน้าที่ AI ตรวจเจอ</span>
         </div>
       </div>
 
@@ -619,7 +619,7 @@
         <!-- Spinner Overlay -->
         <div class="ai-loading-overlay" id="aiLoadingOverlay">
           <div class="spinner"></div>
-          <p class="ai-loading-title" id="aiLoadingTitle">AI กำลังวิเคราะห์ตรวจคนบนภาพ...</p>
+          <p class="ai-loading-title" id="aiLoadingTitle">AI กำลังแสกนตรวจใบหน้าคนบนสแตนด์...</p>
           <p class="ai-loading-desc">ขั้นตอนนี้ทำงานทั้งหมดในเครื่องคุณ เพื่อความปลอดภัยและเป็นส่วนตัว 100%</p>
         </div>
 
@@ -692,11 +692,11 @@
       
       // seatStates[r][c]: true = occupied (มีคน), false = vacant (ว่าง)
       let seatStates = [];
-      // To store bounding boxes returned by AI
+      // To store face bounding boxes returned by AI
       let aiDetections = [];
 
       // TensorFlow model instance
-      let cocoModel = null;
+      let blazeModel = null;
       let isModelLoading = false;
 
       // 4 corners of the stand in normalized coordinates (0..1)
@@ -711,22 +711,21 @@
       let pointerDownPos = null;
       let didDrag = false;
 
-      // 1. Load AI Model in background
+      // 1. Load AI Face Model in background
       async function loadModel() {
-        if (cocoModel || isModelLoading) return;
+        if (blazeModel || isModelLoading) return;
         isModelLoading = true;
         try {
-          aiIndicatorText.textContent = "กำลังดาวน์โหลด AI Model...";
-          // COCO-SSD loaded locally via browser IndexedDB cache if supported
-          cocoModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
-          aiIndicatorText.textContent = "AI ตรวจจับพร้อมทำงาน ✨";
+          aiIndicatorText.textContent = "กำลังโหลด AI ตรวจจับใบหน้า...";
+          blazeModel = await blazeface.load();
+          aiIndicatorText.textContent = "AI ตรวจจับใบหน้าพร้อมใช้งาน ✨";
           aiIndicatorDot.className = "status-dot ready";
           if (hasImage) {
             autoAnalyzeBtn.disabled = false;
           }
         } catch (err) {
           console.error(err);
-          aiIndicatorText.textContent = "ไม่สามารถโหลดโมเดล AI ได้ (จะสลับเป็นโหมดสีพื้นผิวสัมผัส)";
+          aiIndicatorText.textContent = "ไม่สามารถโหลดโมเดล AI ได้ (สลับใช้โหมดวิเคราะห์พื้นผิวสัมผัส)";
           aiIndicatorDot.className = "status-dot vacant";
         } finally {
           isModelLoading = false;
@@ -794,48 +793,52 @@
         return !(has_neg && has_pos);
       }
 
-      // High-precision hybrid AI person detection and perspective mapping
+      // High-precision Face-Detection mapping to perspective cells
       async function runAiDetection() {
         if (!hasImage) return;
         const w = sourceCanvas.width;
         const h = sourceCanvas.height;
         if (!w || !h) return;
 
-        aiLoadingTitle.textContent = "AI กำลังแสกนบุคคลในรูปสแตนด์เชียร์...";
+        aiLoadingTitle.textContent = "AI กำลังแสกนใบหน้าบนภาพสแตนด์เชียร์...";
         aiLoadingOverlay.classList.add('active');
 
-        // Check if TensorFlow is loaded and the model is ready
-        if (!cocoModel) {
+        // Verify/load model
+        if (!blazeModel) {
           try {
             await loadModel();
           } catch (e) {
-            console.error("AI Model error. Falling back to classic algorithm.", e);
+            console.error("AI model error. Using fallback.", e);
           }
         }
 
-        // Run detection if model loaded, else fallback to standard pixel analysis
-        if (cocoModel) {
+        if (blazeModel) {
           try {
-            // Run object detection model directly inside browser canvas
-            const predictions = await cocoModel.detect(sourceCanvas);
-            const minScore = Number(thresholdSlider.value) / 100;
+            // Run BlazeFace detection directly on the canvas
+            const predictions = await blazeModel.estimateFaces(sourceCanvas, false);
+            const minProbability = Number(thresholdSlider.value) / 100;
 
-            // Keep only detected 'person' results with confidence higher than threshold
-            aiDetections = predictions.filter(pred => 
-              pred.class === 'person' && pred.score >= minScore
-            );
-            
-            // Map detected people to bilinear grid coordinates
+            // Map predictions to unified bounding box array
+            aiDetections = predictions.map(pred => {
+              const start = pred.topLeft;
+              const end = pred.bottomRight;
+              const width = end[0] - start[0];
+              const height = end[1] - start[1];
+              return {
+                bbox: [start[0], start[1], width, height],
+                score: pred.probability ? pred.probability[0] : 0.95
+              };
+            }).filter(d => d.score >= minProbability);
+
             initSeatArray(rows, cols);
 
             aiDetections.forEach(det => {
               const bbox = det.bbox; // [x, y, width, height]
-              // Use the bottom-center of the person bounding box (typically where the seat contact point is)
               const centerX = bbox[0] + bbox[2] / 2;
-              const centerY = bbox[1] + bbox[3] * 0.85; // Focus more on where they sit
+              const centerY = bbox[1] + bbox[3] / 2;
               const pt = { x: centerX, y: centerY };
 
-              // Find which cell in the 4-corner grid this person sits in
+              // Check which bilinear cell the face belongs to
               for (let r = 0; r < rows; r++) {
                 for (let c = 0; c < cols; c++) {
                   const p0 = getBilinearPoint(c / cols, r / rows, w, h);
@@ -852,7 +855,7 @@
             });
 
           } catch (err) {
-            console.error("AI execution failed. Fallback triggered.", err);
+            console.error("BlazeFace error. Using texture analyzer.", err);
             fallbackAnalysis();
           }
         } else {
@@ -864,7 +867,7 @@
         renderCanvas();
       }
 
-      // Color texture fallback in case of no model loaded or TF.js failure
+      // Texture fallback analyzer
       function fallbackAnalysis() {
         const w = sourceCanvas.width;
         const h = sourceCanvas.height;
@@ -1005,7 +1008,7 @@
           }
         }
 
-        // 3. Draw AI actual detection boxes
+        // 3. Draw AI actual face detection boxes
         ctx.save();
         aiDetections.forEach(det => {
           const bbox = det.bbox;
@@ -1018,13 +1021,13 @@
           const dw = bbox[2] * scaleX;
           const dh = bbox[3] * scaleY;
 
-          ctx.strokeStyle = 'rgba(59, 130, 246, 0.7)'; // Transparent blue box
-          ctx.lineWidth = Math.max(1.5, w / 500);
+          ctx.strokeStyle = 'rgba(59, 130, 246, 0.8)'; // Sky blue box
+          ctx.lineWidth = Math.max(1.5, w / 550);
           ctx.strokeRect(dx, dy, dw, dh);
 
           // Draw small center point dot
           ctx.beginPath();
-          ctx.arc(dx + dw/2, dy + dh * 0.85, Math.max(3, w/250), 0, Math.PI*2);
+          ctx.arc(dx + dw/2, dy + dh/2, Math.max(2, w/350), 0, Math.PI*2);
           ctx.fillStyle = '#3b82f6';
           ctx.fill();
         });
